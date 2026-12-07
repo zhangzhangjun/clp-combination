@@ -26,6 +26,21 @@ The stable archives and checksums are written to `dist/`, while versioned
 archives are attached to GitHub Releases. The Windows BAT also attempts to
 publish the same release and installer files to Gitee after GitHub succeeds;
 Gitee mirror failures are reported without blocking the GitHub release.
+When an archive exceeds the Gitee attachment threshold, the mirror uploads
+90 MiB parts (`.tar.gz.part001`, `.part002`, and so on), the original `.sha256`,
+and a `.tar.gz.download.sh` helper. Download that helper from the same Gitee
+release and run it with `bash`: it downloads the parts through their actual
+attachment URLs, merges them in order, and verifies the original archive's
+SHA256 before saving it in the current directory. All parts must download and
+the merged archive must pass verification before replacing an existing archive. Small Gitee
+packages and GitHub packages remain single archives. The one-command installer
+above continues to use GitHub.
+The Windows builder checks disk space before building and places its temporary
+files and Go/npm caches on a local drive with at least 5 GiB free. If the
+repository drive cannot hold both final archives, it saves them in
+`<build-drive>:\CLIProxyAPI-build\dist` instead and prints the actual output paths.
+Existing release files remain in place; failed build workspaces are preserved
+at the path shown in the error for inspection or recovery.
 Configure write access for both hosts before publishing, and verify that the
 raw GitHub `install.sh` URL returns HTTP 200 before deployment.
 
