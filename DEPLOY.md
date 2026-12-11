@@ -57,6 +57,16 @@ sibling `tools/` directory, beside the server binary, or on `PATH`, with MP4 and
 JPEG support. The browser bundle currently uses `@ffmpeg/core` (GPL-2.0-or-later);
 review redistribution and license compatibility before publishing the frontend.
 
+Virash 的 15 秒额度拼接流程也需要服务器提供 `ffmpeg`（支持 H.264/AAC）与
+`ffprobe`。Windows 打包脚本现已按 `amd64` / `arm64` 自动下载、校验并随包提供
+FFmpeg 7.0.2 静态工具，放在 `cli-proxy-api` 同目录；无需在云服务器另行安装。
+归档为两个工具保留 `755` 执行权限，`install.sh` 与 `start.sh` 也会恢复该权限。
+原始许可证、构建说明和对应源码地址保存在 `licenses/ffmpeg/`，下载来源及 SHA256
+同时记录在 `build-metadata.json`。若自行部署源码，也可将两个程序加入 `PATH`，
+或将 `FFMPEG_PATH` 指向与 `ffprobe` 同目录的 FFmpeg 可执行文件。
+服务在消耗视频额度前检查工具，再按 5 秒额度、10 秒积分
+顺序生成并拼接；工具未就绪时明确报错。没有可用视频额度时沿用原来的积分生成。
+
 The server uses the embedded model catalog by default. The SQLite request-log
 index keeps at most 100 detailed rows by default; older rows remain represented
 in aggregate usage tables. Change `request-log-max-records` in `config.yaml` to
