@@ -324,6 +324,13 @@ chmod 600 "$DATA_ENV_FILE"
 chown -R "$SERVICE_USER" "$INSTALL_DIR"
 chmod 600 "$INSTALL_DIR/config.yaml"
 chmod 755 "$INSTALL_DIR/cli-proxy-api"
+# 新发行包随附与主程序同架构的静态媒体工具。显式设置执行位，兼容 Windows
+# 中转复制后权限丢失的包；旧发行包不含工具时仍保留既有安装兼容性。
+for media_tool in ffmpeg ffprobe; do
+  if [[ -f "$INSTALL_DIR/$media_tool" ]]; then
+    chmod 755 "$INSTALL_DIR/$media_tool"
+  fi
+done
 # Nginx serves the public panel files directly through an alias, while the
 # CLIProxyAPI service runs with UMask=0077. Make only the public static tree
 # readable/traversable so every install or upgrade keeps those aliased assets
