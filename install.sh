@@ -324,11 +324,11 @@ chmod 600 "$DATA_ENV_FILE"
 chown -R "$SERVICE_USER" "$INSTALL_DIR"
 chmod 600 "$INSTALL_DIR/config.yaml"
 chmod 755 "$INSTALL_DIR/cli-proxy-api"
-# 新发行包随附与主程序同架构的静态媒体工具。显式设置执行位，兼容 Windows
-# 中转复制后权限丢失的包；旧发行包不含工具时仍保留既有安装兼容性。
-for media_tool in ffmpeg ffprobe; do
-  if [[ -f "$INSTALL_DIR/$media_tool" ]]; then
-    chmod 755 "$INSTALL_DIR/$media_tool"
+# 媒体工具与钱包备份程序都需要独立运行。兼容 Windows 中转丢失执行位的包，
+# 并保留旧版本未随包提供这些工具时的安装行为。
+for bundled_tool in ffmpeg ffprobe wallet-backup; do
+  if [[ -f "$INSTALL_DIR/$bundled_tool" ]]; then
+    chmod 755 "$INSTALL_DIR/$bundled_tool"
   fi
 done
 # Nginx serves the public panel files directly through an alias, while the
@@ -380,6 +380,7 @@ chmod 755 "$UPDATE_ROOT_STATUS_DIR"
 UPDATE_TMPFILES_FILE="$UPDATE_TMPFILES/cliproxyapi-update.conf"
 UPDATE_WORKER="$UPDATE_WORKER_DIR/cliproxyapi-update-worker"
 UPDATE_SERVICE_FILE="$SYSTEMD_UNIT_DIR/cliproxyapi-restart.service"
+UPDATE_HEALTH_SERVICE_FILE="$SYSTEMD_UNIT_DIR/cliproxyapi-health-check.service"
 UPDATE_PATH_FILE="$SYSTEMD_UNIT_DIR/cliproxyapi-restart.path"
 
 printf 'd %s 2730 root %s -\n' "$UPDATE_STATUS_DIR" "$SERVICE_USER" > "$UPDATE_TMPFILES_FILE"
@@ -445,6 +446,18 @@ if ! "$SYSTEMCTL_PATH" restart "$SERVICE_NAME"; then
   exit 1
 fi
 sleep 15
+# 新二进制位于服务账号可写目录，必须交给固定的非 root oneshot 单元执行。
+# systemctl start 会等待探针退出；每次最多 8 秒，五次失败就恢复旧文件。
+# 此时保留全部回滚文件，只有 HTTP 就绪和后续 PID/重启次数检查均通过
+# 才写入 success 并清理备份，避免仅因进程存活而误报升级完成。
+for attempt in 1 2 3 4 5; do
+  if "$SYSTEMCTL_PATH" start cliproxyapi-health-check.service; then break; fi
+  if (( attempt == 5 )); then
+    rollback "new service failed /healthz; inspect journalctl -u cliproxyapi-health-check.service"
+    exit 1
+  fi
+  sleep 3
+done
 MAIN_PID="$("$SYSTEMCTL_PATH" show --property=MainPID "$SERVICE_NAME" 2>/dev/null | sed -n 's/^MainPID=//p' | head -n 1)"
 CURRENT_RESTARTS="$("$SYSTEMCTL_PATH" show --property=NRestarts "$SERVICE_NAME" 2>/dev/null | sed -n 's/^NRestarts=//p' | head -n 1)"
 if ! "$SYSTEMCTL_PATH" is-active --quiet "$SERVICE_NAME"; then
@@ -470,6 +483,22 @@ if ! write_root_status "success" "$CURRENT_VERSION" ""; then
 fi
 rm -f -- "$INSTALL_DIR/.cli-proxy-api.previous" "$INSTALL_DIR/.VERSION.txt.previous"
 rm -rf -- "$INSTALL_DIR/static.previous"
+EOF
+
+# 单元由 root 安装并持有，以原服务账号和工作目录读取配置及相对证书。
+# 不设置 RemainAfterExit，确保每次 start 都重新执行检查；不启用自启动。
+cat > "$UPDATE_HEALTH_SERVICE_FILE" <<EOF
+[Unit]
+Description=Check CLIProxyAPI readiness after a self-update
+
+[Service]
+Type=oneshot
+User=$SERVICE_USER
+WorkingDirectory=$INSTALL_DIR
+ExecStart=$INSTALL_DIR/cli-proxy-api -health-check -config $INSTALL_DIR/config.yaml
+TimeoutStartSec=8
+NoNewPrivileges=true
+ProtectSystem=strict
 EOF
 
 cat > "$UPDATE_SERVICE_FILE" <<EOF
@@ -509,9 +538,9 @@ Unit=cliproxyapi-restart.service
 WantedBy=multi-user.target
 EOF
 
-chown root:root "$UPDATE_WORKER" "$UPDATE_SERVICE_FILE" "$UPDATE_PATH_FILE" "$UPDATE_TMPFILES_FILE"
+chown root:root "$UPDATE_WORKER" "$UPDATE_SERVICE_FILE" "$UPDATE_HEALTH_SERVICE_FILE" "$UPDATE_PATH_FILE" "$UPDATE_TMPFILES_FILE"
 chmod 750 "$UPDATE_WORKER"
-chmod 644 "$UPDATE_SERVICE_FILE" "$UPDATE_PATH_FILE" "$UPDATE_TMPFILES_FILE"
+chmod 644 "$UPDATE_SERVICE_FILE" "$UPDATE_HEALTH_SERVICE_FILE" "$UPDATE_PATH_FILE" "$UPDATE_TMPFILES_FILE"
 systemd-tmpfiles --create "$UPDATE_TMPFILES_FILE"
 
 systemctl daemon-reload
