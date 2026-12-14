@@ -1,5 +1,7 @@
 # One-command native deployment
 
+> **钱包升级提醒**　旧容器可能将余额数据库保存在容器可写层。重建前请先按[钱包迁移、备份恢复与支付运营手册](docs/wallet-operations_CN.md)导出并核对原库。新版 Compose 默认挂载独立钱包目录，正式收款默认关闭。
+
 On a CentOS/RHEL Linux server with systemd, install the prebuilt Go binary and
 integrated management frontend with:
 
@@ -19,6 +21,19 @@ POST http://server:8317/anthropic/claude/v1/messages
 
 On a fresh install, the installer generates a client API key and management key
 and prints them once. Save both.
+
+管理面板自更新时，原生升级工作器会检查新进程，并探测配置监听地址上的
+`/healthz`；确认就绪后才删除回滚备份。探针以 `cliproxyapi` 账号运行，
+HTTPS 使用 `tls.cert` 中的证书验证监听服务。连续五次探测失败后，工作器
+恢复旧二进制、前端文件和版本文件。可通过以下命令查看原因：
+
+```bash
+journalctl -u cliproxyapi-health-check.service -u cliproxyapi-restart.service
+```
+
+已有安装需要在**包含 `-health-check` 的配套版本发布后**，重新执行一次更新后的
+安装脚本，以更新 root 持有的升级工作器并安装探针单元。仅通过管理面板升级
+不会替换这些系统文件。
 
 To build the downloadable CentOS-compatible release on Windows, run
 `buliu\build-release.bat` (defaults to amd64; pass `arm64` for ARM servers).
