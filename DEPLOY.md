@@ -75,6 +75,9 @@ review redistribution and license compatibility before publishing the frontend.
 Virash 的 15 秒额度拼接流程也需要服务器提供 `ffmpeg`（支持 H.264/AAC）与
 `ffprobe`。Windows 打包脚本现已按 `amd64` / `arm64` 自动下载、校验并随包提供
 FFmpeg 7.0.2 静态工具，放在 `cli-proxy-api` 同目录；无需在云服务器另行安装。
+`buliu\build-release.bat` 将压缩包按版本和架构保存在构建盘的
+`CLIProxyAPI-build\cache\media`，后续打包先校验 SHA256，校验通过就不再下载。
+仓库盘不足 5 GiB 时，优先选用空间足够的固态盘；无法识别介质时按剩余空间选择。
 归档为两个工具保留 `755` 执行权限，`install.sh` 与 `start.sh` 也会恢复该权限。
 原始许可证、构建说明和对应源码地址保存在 `licenses/ffmpeg/`，下载来源及 SHA256
 同时记录在 `build-metadata.json`。若自行部署源码，也可将两个程序加入 `PATH`，
